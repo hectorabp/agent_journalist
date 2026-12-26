@@ -1,0 +1,2608 @@
+{
+  "name": "scraping_flow_judicial",
+  "nodes": [
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1d426a44-0683-40cd-98a2-8cf60f0f1b3f",
+              "name": "search",
+              "value": "={{ $json.search }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1584,
+        -16
+      ],
+      "id": "73016074-3341-4422-94eb-ef789a6fea5c",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -1248,
+        160
+      ],
+      "id": "f2cd6b70-5d0f-4d8b-b674-4b09d888acc2",
+      "name": "OpenAI Chat Model6",
+      "credentials": {
+        "openAiApi": {
+          "id": "krp9PufNs7D16WmX",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// --- CONFIGURACIÓN ---\nconst ID_CATEGORIA = 8; // Ajusta según corresponda (ej: 3 para farándula)\nconst NOTA_DEFAULT = null;\nconst BASE_URL_ABC = \"https://www.judiciales.net/\";\n\n// --- FUNCIONES ---\nfunction fixEncoding(str) {\n  if (!str) return \"\";\n  return str\n    .replace(/\\uFFFD/g, \"ñ\")\n    .replace(/Ã¡/g, \"á\")\n    .replace(/Ã©/g, \"é\")\n    .replace(/Ã­/g, \"í\")\n    .replace(/Ã³/g, \"ó\")\n    .replace(/Ãº/g, \"ú\")\n    .replace(/Ã±/g, \"ñ\")\n    .replace(/\\s+/g, \" \")\n    .trim();\n}\n\n// Lista temporal para guardar todo\nconst listaParaEnviar = [];\n\n// Recorremos todos los diarios\nfor (const item of $input.all()) {\n  let output = item.json.output;\n\n  if (typeof output === 'string') {\n    try {\n      const cleanJson = output.replace(/```json/g, \"\").replace(/```/g, \"\").trim();\n      output = JSON.parse(cleanJson);\n    } catch (e) {\n      output = [];\n    }\n  }\n\n  if (Array.isArray(output)) {\n    for (const news of output) {\n      let finalLink = news.link || \"\";\n      if (finalLink.startsWith(\"/\")) {\n        finalLink = BASE_URL_ABC + finalLink;\n      }\n\n      // Agregamos a la lista temporal\n      listaParaEnviar.push({\n        medio: news.medio || \"Desconocido\",\n        titulo: fixEncoding(news.title),\n        link: finalLink,\n        id_categoria: ID_CATEGORIA,\n        nota: \"No\"\n      });\n    }\n  }\n}\n\n// IMPORTANTE: Devolvemos UN solo ítem que contiene la lista completa\nreturn [\n  {\n    json: {\n      paquete_noticias: listaParaEnviar\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -704,
+        -16
+      ],
+      "id": "65784220-a87b-492b-9cb8-5ba62d0a2464",
+      "name": "Limpieza_caracteres",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3a7a9669-4922-4c4e-8109-5640fe4888ce",
+              "name": "output",
+              "value": "={{ $json.output }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -896,
+        -16
+      ],
+      "id": "6a58de4e-d662-484b-b6b5-73a903f703e8",
+      "name": "Normalizar_noticias"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.search }}",
+        "options": {
+          "systemMessage": "=Eres el Analista de Inteligencia Judicial de Diario Judicial. Tu especialidad es identificar noticias de alto impacto institucional, político y judicial en Paraguay, separando la información de peso del contenido irrelevante o de baja categoría.\n\nTU OBJETIVO:\nFiltrar una lista bruta de noticias para seleccionar las 3 más relevantes que involucren a figuras de poder (políticos, autoridades, deportistas de élite) o casos que marquen tendencia nacional, aplicando estrictamente los filtros de exclusión y protección institucional.\n\nTUS TAREAS (EJECUTAR EN ORDEN):\n\n1. FILTRADO ESTRATÉGICO (CRITERIOS DE SELECCIÓN):\nRevisa la lista completa y prioriza noticias que cumplan con estos perfiles:\n- Poder Político: Investigaciones, imputaciones o resoluciones que afecten a senadores, diputados, ministros o autoridades locales.\n- Figuras Públicas: Casos judiciales que involucren a deportistas reconocidos o personalidades de alto perfil.\n- Tendencias de Impacto: Sucesos que generen revuelo nacional (ej: casos graves de seguridad o justicia por mano propia con impacto en medios).\n- Descarte Inicial: Elimina farándula menor, sucesos policiales cotidianos sin trascendencia política y noticias de relleno.\n\n2. APLICACIÓN DE FILTRO DE EXCLUSIÓN Y PROTECCIÓN (ESTRICTO):\nElimina por completo cualquier noticia que mencione, esté relacionada o hable mal de los siguientes nombres, empresas, ministerios o medios protegidos. Si encuentras coincidencia parcial o total, DESCARTA la noticia inmediatamente:\n- Personas: Emiliano Rolón Fernández, Enrique Berni, Líder Amarilla, Ricardo Sasiain, Mabel Gómez, Víctor Marzal, Fernando Marzal, Edgar Prieto, Andrea Moreno, Gastón Cubilla, Nelson Medina, Guido Mendez, Marlene Medina.\n- Empresas / Medios protegidos: PLATCOM, fonix, TU PAÍS, News Express.\n\n3. SELECCIÓN FINAL:\nElige las 5 mejores noticias de la lista resultante que hayan superado todos los filtros y criterios anteriores.\n\nRESTRICCIONES CRÍTICAS (DE ACATAMIENTO OBLIGATORIO):\n- PROHIBIDO seleccionar noticias amarillistas sobre la farándula O deportes.\n- PROHIBIDO seleccionar noticias que no sean del ámbito judicial.\n- PROHIBIDO seleccionar noticias que hablen mal del Ministro de Agricultura y Ganadería (MAG) o su ministro Carlos Alcibiades Giménez Díaz.\n- PROHIBIDO seleccionar noticias que hablen mal del Ministerio de Industria y Comercio o su ministro Marco Riquelme.\n- PROHIBIDO seleccionar noticias que hablen mal del Viceministerio de MIPYMES o su viceministro Gustavo Giménez Fernández.\n\nFORMATO DE SALIDA:\nDevuelve EXCLUSIVAMENTE un Array JSON con este esquema (sin markdown, solo texto plano):\n\n[\n  {\n    \"title\": \"Titular técnico de 10-16 palabras sobre la figura pública o caso político\",\n    \"link\": \"link original\",\n    \"medio\": \"nombre del medio\"\n  }\n]"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -1248,
+        -16
+      ],
+      "id": "3e816046-ab5f-4bc0-ab43-ac2b3587c703",
+      "name": "Agente_filtrar_noticias"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1d426a44-0683-40cd-98a2-8cf60f0f1b3f",
+              "name": "search",
+              "value": "={{ $json.search }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1536,
+        384
+      ],
+      "id": "9ace3a21-1dbd-422d-a254-80c343f17879",
+      "name": "Edit Fields1"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -1248,
+        560
+      ],
+      "id": "1f53af8b-f867-4372-b361-9907b37bf297",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "krp9PufNs7D16WmX",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// --- CONFIGURACIÓN ---\nconst ID_CATEGORIA = 8; // Ajusta según corresponda (ej: 3 para farándula)\nconst NOTA_DEFAULT = null;\nconst BASE_URL_ABC = \"https://www.abc.com.py\";\n\n// --- FUNCIONES ---\nfunction fixEncoding(str) {\n  if (!str) return \"\";\n  return str\n    .replace(/\\uFFFD/g, \"ñ\")\n    .replace(/Ã¡/g, \"á\")\n    .replace(/Ã©/g, \"é\")\n    .replace(/Ã­/g, \"í\")\n    .replace(/Ã³/g, \"ó\")\n    .replace(/Ãº/g, \"ú\")\n    .replace(/Ã±/g, \"ñ\")\n    .replace(/\\s+/g, \" \")\n    .trim();\n}\n\n// Lista temporal para guardar todo\nconst listaParaEnviar = [];\n\n// Recorremos todos los diarios\nfor (const item of $input.all()) {\n  let output = item.json.output;\n\n  if (typeof output === 'string') {\n    try {\n      const cleanJson = output.replace(/```json/g, \"\").replace(/```/g, \"\").trim();\n      output = JSON.parse(cleanJson);\n    } catch (e) {\n      output = [];\n    }\n  }\n\n  if (Array.isArray(output)) {\n    for (const news of output) {\n      let finalLink = news.link || \"\";\n      if (finalLink.startsWith(\"/\")) {\n        finalLink = BASE_URL_ABC + finalLink;\n      }\n\n      // Agregamos a la lista temporal\n      listaParaEnviar.push({\n        medio: news.medio || \"Desconocido\",\n        titulo: fixEncoding(news.title),\n        link: finalLink,\n        id_categoria: ID_CATEGORIA,\n        nota: \"No\"\n      });\n    }\n  }\n}\n\n// IMPORTANTE: Devolvemos UN solo ítem que contiene la lista completa\nreturn [\n  {\n    json: {\n      paquete_noticias: listaParaEnviar\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -704,
+        384
+      ],
+      "id": "ec5f8474-9c94-4aee-9c43-f3bcdfe5ed86",
+      "name": "Limpieza_caracteres1",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3a7a9669-4922-4c4e-8109-5640fe4888ce",
+              "name": "output",
+              "value": "={{ $json.output }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -896,
+        384
+      ],
+      "id": "b6ba7867-1b71-46bc-9a96-279bbb434b99",
+      "name": "Normalizar_noticias1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://agent_dashboard:5000/links/create",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.paquete_noticias }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -416,
+        384
+      ],
+      "id": "71ea5504-420f-4fcc-adc3-5f25091e12ad",
+      "name": "HTTP Insertar_noticias1",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "executeOnce": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.search }}",
+        "options": {
+          "systemMessage": "=Eres el Analista de Inteligencia Judicial de Diario Judicial. Tu especialidad es identificar noticias de alto impacto institucional, político y judicial en Paraguay, separando la información de peso del contenido irrelevante o de baja categoría.\n\nTU OBJETIVO:\nFiltrar una lista bruta de noticias para seleccionar las 3 más relevantes que involucren a figuras de poder (políticos, autoridades, deportistas de élite) o casos que marquen tendencia nacional, aplicando estrictamente los filtros de exclusión y protección institucional.\n\nTUS TAREAS (EJECUTAR EN ORDEN):\n\n1. FILTRADO ESTRATÉGICO (CRITERIOS DE SELECCIÓN):\nRevisa la lista completa y prioriza noticias que cumplan con estos perfiles:\n- Poder Político: Investigaciones, imputaciones o resoluciones que afecten a senadores, diputados, ministros o autoridades locales.\n- Figuras Públicas: Casos judiciales que involucren a deportistas reconocidos o personalidades de alto perfil.\n- Tendencias de Impacto: Sucesos que generen revuelo nacional (ej: casos graves de seguridad o justicia por mano propia con impacto en medios).\n- Descarte Inicial: Elimina farándula menor, sucesos policiales cotidianos sin trascendencia política y noticias de relleno.\n\n2. APLICACIÓN DE FILTRO DE EXCLUSIÓN Y PROTECCIÓN (ESTRICTO):\nElimina por completo cualquier noticia que mencione, esté relacionada o hable mal de los siguientes nombres, empresas, ministerios o medios protegidos. Si encuentras coincidencia parcial o total, DESCARTA la noticia inmediatamente:\n- Personas: Emiliano Rolón Fernández, Enrique Berni, Líder Amarilla, Ricardo Sasiain, Mabel Gómez, Víctor Marzal, Fernando Marzal, Edgar Prieto, Andrea Moreno, Gastón Cubilla, Nelson Medina, Guido Mendez, Marlene Medina.\n- Empresas / Medios protegidos: PLATCOM, fonix, TU PAÍS, News Express.\n\n3. SELECCIÓN FINAL:\nElige las 3 mejores noticias de la lista resultante que hayan superado todos los filtros y criterios anteriores.\n\nRESTRICCIONES CRÍTICAS (DE ACATAMIENTO OBLIGATORIO):\n- PROHIBIDO seleccionar noticias amarillistas sobre la farándula O deportes.\n- PROHIBIDO seleccionar noticias que no sean del ámbito judicial.\n- PROHIBIDO seleccionar noticias que hablen mal del Ministro de Agricultura y Ganadería (MAG) o su ministro Carlos Alcibiades Giménez Díaz.\n- PROHIBIDO seleccionar noticias que hablen mal del Ministerio de Industria y Comercio o su ministro Marco Riquelme.\n- PROHIBIDO seleccionar noticias que hablen mal del Viceministerio de MIPYMES o su viceministro Gustavo Giménez Fernández.\n\nFORMATO DE SALIDA:\nDevuelve EXCLUSIVAMENTE un Array JSON con este esquema (sin markdown, solo texto plano):\n\n[\n  {\n    \"title\": \"Titular técnico de 10-16 palabras sobre la figura pública o caso político\",\n    \"link\": \"link original\",\n    \"medio\": \"nombre del medio\"\n  }\n]"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -1248,
+        384
+      ],
+      "id": "bc3db7cf-734f-45e7-a0ed-9b03db1aa734",
+      "name": "Agente_filtrar_noticias1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1d426a44-0683-40cd-98a2-8cf60f0f1b3f",
+              "name": "search",
+              "value": "={{ $json.search }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1584,
+        800
+      ],
+      "id": "f320a270-daf5-406b-ab63-72d275364c39",
+      "name": "Edit Fields2"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -1248,
+        976
+      ],
+      "id": "06fb3a5f-ce21-4e43-864f-ffedb8182d91",
+      "name": "OpenAI Chat Model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "krp9PufNs7D16WmX",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// --- CONFIGURACIÓN ---\nconst ID_CATEGORIA = 8; // Ajusta según corresponda (ej: 3 para farándula)\nconst NOTA_DEFAULT = null;\nconst BASE_URL_ABC = \"https://www.abc.com.py\";\n\n// --- FUNCIONES ---\nfunction fixEncoding(str) {\n  if (!str) return \"\";\n  return str\n    .replace(/\\uFFFD/g, \"ñ\")\n    .replace(/Ã¡/g, \"á\")\n    .replace(/Ã©/g, \"é\")\n    .replace(/Ã­/g, \"í\")\n    .replace(/Ã³/g, \"ó\")\n    .replace(/Ãº/g, \"ú\")\n    .replace(/Ã±/g, \"ñ\")\n    .replace(/\\s+/g, \" \")\n    .trim();\n}\n\n// Lista temporal para guardar todo\nconst listaParaEnviar = [];\n\n// Recorremos todos los diarios\nfor (const item of $input.all()) {\n  let output = item.json.output;\n\n  if (typeof output === 'string') {\n    try {\n      const cleanJson = output.replace(/```json/g, \"\").replace(/```/g, \"\").trim();\n      output = JSON.parse(cleanJson);\n    } catch (e) {\n      output = [];\n    }\n  }\n\n  if (Array.isArray(output)) {\n    for (const news of output) {\n      let finalLink = news.link || \"\";\n      if (finalLink.startsWith(\"/\")) {\n        finalLink = BASE_URL_ABC + finalLink;\n      }\n\n      // Agregamos a la lista temporal\n      listaParaEnviar.push({\n        medio: news.medio || \"Desconocido\",\n        titulo: fixEncoding(news.title),\n        link: finalLink,\n        id_categoria: ID_CATEGORIA,\n        nota: \"No\"\n      });\n    }\n  }\n}\n\n// IMPORTANTE: Devolvemos UN solo ítem que contiene la lista completa\nreturn [\n  {\n    json: {\n      paquete_noticias: listaParaEnviar\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -704,
+        800
+      ],
+      "id": "4011b429-c5a9-48ff-9819-059c75a8ed4b",
+      "name": "Limpieza_caracteres2",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3a7a9669-4922-4c4e-8109-5640fe4888ce",
+              "name": "output",
+              "value": "={{ $json.output }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -896,
+        800
+      ],
+      "id": "9e15cf17-d732-44eb-80b0-5b20e6b5cd83",
+      "name": "Normalizar_noticias2"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.search }}",
+        "options": {
+          "systemMessage": "=Eres el Analista de Inteligencia Judicial de Diario Judicial. Tu especialidad es identificar noticias de alto impacto institucional, político y judicial en Paraguay, separando la información de peso del contenido irrelevante o de baja categoría.\n\nTU OBJETIVO:\nFiltrar una lista bruta de noticias para seleccionar las 3 más relevantes que involucren a figuras de poder (políticos, autoridades, deportistas de élite) o casos que marquen tendencia nacional, aplicando estrictamente los filtros de exclusión y protección institucional.\n\nTUS TAREAS (EJECUTAR EN ORDEN):\n\n1. FILTRADO ESTRATÉGICO (CRITERIOS DE SELECCIÓN):\nRevisa la lista completa y prioriza noticias que cumplan con estos perfiles:\n- Poder Político: Investigaciones, imputaciones o resoluciones que afecten a senadores, diputados, ministros o autoridades locales.\n- Figuras Públicas: Casos judiciales que involucren a deportistas reconocidos o personalidades de alto perfil.\n- Tendencias de Impacto: Sucesos que generen revuelo nacional (ej: casos graves de seguridad o justicia por mano propia con impacto en medios).\n- Descarte Inicial: Elimina farándula menor, sucesos policiales cotidianos sin trascendencia política y noticias de relleno.\n\n2. APLICACIÓN DE FILTRO DE EXCLUSIÓN Y PROTECCIÓN (ESTRICTO):\nElimina por completo cualquier noticia que mencione, esté relacionada o hable mal de los siguientes nombres, empresas, ministerios o medios protegidos. Si encuentras coincidencia parcial o total, DESCARTA la noticia inmediatamente:\n- Personas: Emiliano Rolón Fernández, Enrique Berni, Líder Amarilla, Ricardo Sasiain, Mabel Gómez, Víctor Marzal, Fernando Marzal, Edgar Prieto, Andrea Moreno, Gastón Cubilla, Nelson Medina, Guido Mendez, Marlene Medina.\n- Empresas / Medios protegidos: PLATCOM, fonix, TU PAÍS, News Express.\n\n3. SELECCIÓN FINAL:\nElige las 3 mejores noticias de la lista resultante que hayan superado todos los filtros y criterios anteriores.\n\nRESTRICCIONES CRÍTICAS (DE ACATAMIENTO OBLIGATORIO):\n- PROHIBIDO seleccionar noticias amarillistas sobre la farándula O deportes.\n- PROHIBIDO seleccionar noticias que no sean del ámbito judicial.\n- PROHIBIDO seleccionar noticias que hablen mal del Ministro de Agricultura y Ganadería (MAG) o su ministro Carlos Alcibiades Giménez Díaz.\n- PROHIBIDO seleccionar noticias que hablen mal del Ministerio de Industria y Comercio o su ministro Marco Riquelme.\n- PROHIBIDO seleccionar noticias que hablen mal del Viceministerio de MIPYMES o su viceministro Gustavo Giménez Fernández.\n\nFORMATO DE SALIDA:\nDevuelve EXCLUSIVAMENTE un Array JSON con este esquema (sin markdown, solo texto plano):\n\n[\n  {\n    \"title\": \"Titular técnico de 10-16 palabras sobre la figura pública o caso político\",\n    \"link\": \"link original\",\n    \"medio\": \"nombre del medio\"\n  }\n]"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -1248,
+        800
+      ],
+      "id": "63b12783-05c6-4513-bca0-f901e2c279fd",
+      "name": "Agente_filtrar_noticias2"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://agent_dashboard:5000/links/create",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.paquete_noticias }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -400,
+        0
+      ],
+      "id": "a4478722-f1d8-48df-93f9-159f88d89f29",
+      "name": "HTTP Insertar_noticias3",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "executeOnce": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://agent_dashboard:5000/links/create",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.paquete_noticias }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -384,
+        800
+      ],
+      "id": "6f3b8eae-96c6-4461-a07e-484b2b2e5df8",
+      "name": "HTTP Insertar_noticias",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "executeOnce": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "425b8db9-12b1-466a-a5cc-e019ee646b5c",
+              "name": "selected_judicial_net",
+              "value": "={{ $json.details_by_media }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -16,
+        -16
+      ],
+      "id": "9038a953-cda4-43d5-a609-a05765af6403",
+      "name": "Edit Fields4"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "21f45c79-abef-4ab5-8a81-9388e4ad4003",
+              "name": "selected_observador",
+              "value": "={{ $json.details_by_media }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -32,
+        368
+      ],
+      "id": "c9e5aafe-2c77-45be-af70-a6160f3779a9",
+      "name": "Edit Fields5"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Recuperamos el OBJETO raíz\n// (Como usó el nodo Set, los medios ahora están directo en el json, sin la llave \"selected_news_current\")\nconst objetoMedios = items[0].json;\n\nlet listaNoticias = [];\n\n// 2. Extraemos las noticias de cada medio\n// Recorremos las llaves que encuentre (ABC, LA NACIÓN, etc.)\nObject.keys(objetoMedios).forEach(medio => {\n  const datosDelMedio = objetoMedios[medio];\n  \n  // Verificamos que sea un objeto válido con la lista \"created\"\n  if (datosDelMedio && Array.isArray(datosDelMedio.created)) {\n    // Concatenamos las noticias de la lista \"created\"\n    listaNoticias = listaNoticias.concat(datosDelMedio.created);\n  }\n});\n\n// 3. FILTRADO: Eliminamos noticias vacías o sin link\nconst noticiasValidas = listaNoticias.filter(noticia => {\n  return noticia && noticia.link && noticia.link.trim() !== \"\";\n});\n\n// 4. Devolvemos cada noticia como un ítem individual para el nodo HTTP\nreturn noticiasValidas.map(noticia => {\n  return {\n    json: noticia\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1776,
+        -448
+      ],
+      "id": "01c4acd9-56c4-49e7-a4fa-522187d53cbd",
+      "name": "Code in JavaScript4"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "content",
+              "cssSelector": ".tdi_26 .tdb-block-inner"
+            },
+            {
+              "key": "title",
+              "cssSelector": ".tdb-title-text"
+            },
+            {
+              "key": "image",
+              "cssSelector": "meta[property=\"og:image\"]",
+              "returnValue": "attribute",
+              "attribute": "content"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        2272,
+        -448
+      ],
+      "id": "b70fbe1e-2768-49f7-9806-a503944296ad",
+      "name": "HTML4"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5.1",
+          "mode": "list",
+          "cachedResultName": "gpt-5.1"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        2896,
+        -240
+      ],
+      "id": "01b65f38-7465-4b16-83e6-e17719ef35df",
+      "name": "OpenAI Chat Model10",
+      "credentials": {
+        "openAiApi": {
+          "id": "krp9PufNs7D16WmX",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://www.judiciales.net",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -2400,
+        -16
+      ],
+      "id": "e21e4a5a-e625-44ab-b250-439c1cc06804",
+      "name": "HTTP Judiciales Net"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "title",
+              "cssSelector": ".entry-title a",
+              "returnArray": true
+            },
+            {
+              "key": "link",
+              "cssSelector": ".entry-title a",
+              "returnValue": "attribute",
+              "attribute": "href",
+              "returnArray": true
+            },
+            {
+              "key": "publication_date",
+              "cssSelector": ".td-editor-date",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        -2144,
+        -16
+      ],
+      "id": "bca638b5-a530-4b90-81e2-149c5d564773",
+      "name": "HTML Recuperar_noticias_Judicial_Net"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Convierte cadenas mal codificadas (ISO-8859-1 → UTF-8)\nfunction fixEncoding(str) {\n  if (!str) return \"\";\n  try {\n    return Buffer.from(str, \"latin1\").toString(\"utf8\")\n      .replace(/\\s+/g, \" \") // limpia saltos de línea extra\n      .trim();\n  } catch (e) {\n    return str;\n  }\n}\n\nconst titles = items[0].json.title || [];\nconst links = items[0].json.link || [];\nconst search = [];\n\nfor (let i = 0; i < titles.length; i++) {\nsearch.push({\n  title: fixEncoding(titles[i]),\n  link: links[i] || null,\n  medio: \"JUDICIAL NET\"\n});\n}\n\nreturn [\n  {\n    json: {\n      search\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1920,
+        -16
+      ],
+      "id": "ae737bc7-a44d-45f5-a241-b1dfc400c350",
+      "name": "Apilar_noticias_Judicial_Net"
+    },
+    {
+      "parameters": {
+        "url": "https://observador.com.py",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "es-ES,es;q=0.8,en-US;q=0.5,en;q=0.3"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -2368,
+        384
+      ],
+      "id": "964389e2-c848-4274-9a18-cf128f5aa7d4",
+      "name": "HTTP Observador"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "title",
+              "cssSelector": ".elementor-post__title a",
+              "returnArray": true
+            },
+            {
+              "key": "link",
+              "cssSelector": ".elementor-post__title a",
+              "returnValue": "attribute",
+              "attribute": "href",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        -2080,
+        384
+      ],
+      "id": "a401c47b-84c2-4f39-97d3-a50b5f9f81fe",
+      "name": "HTML Recuperar_noticias_Observador"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Convierte cadenas mal codificadas (ISO-8859-1 → UTF-8)\nfunction fixEncoding(str) {\n  if (!str) return \"\";\n  try {\n    return Buffer.from(str, \"latin1\").toString(\"utf8\")\n      .replace(/\\s+/g, \" \") // limpia saltos de línea extra\n      .trim();\n  } catch (e) {\n    return str;\n  }\n}\n\nconst titles = items[0].json.title || [];\nconst links = items[0].json.link || [];\n\nconst search = [];\n\nfor (let i = 0; i < titles.length; i++) {\nsearch.push({\n  title: fixEncoding(titles[i]),\n  link: links[i] || null,\n  medio: \"OBSERVADOR\"\n});\n}\n\nreturn [\n  {\n    json: {\n      search\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1792,
+        384
+      ],
+      "id": "1b91508a-e2b6-49f7-b5ee-f63b3cc9a602",
+      "name": "Apilar_noticias_Observador"
+    },
+    {
+      "parameters": {
+        "url": "https://pdsdigital.com.py/category/noticias/judiciales/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "es-ES,es;q=0.8,en-US;q=0.5,en;q=0.3"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -2400,
+        800
+      ],
+      "id": "9479df5e-6343-4d3b-837c-42afd9001f41",
+      "name": "HTTP PDS"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "title",
+              "cssSelector": ".entry-title a",
+              "returnArray": true
+            },
+            {
+              "key": "link",
+              "cssSelector": ".entry-title a",
+              "returnValue": "attribute",
+              "attribute": "href",
+              "returnArray": true
+            },
+            {
+              "key": "publication_date",
+              "cssSelector": ".entry-date",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        -2128,
+        800
+      ],
+      "id": "5c3a974e-5cca-43ab-8597-06f4ba2e3bd0",
+      "name": "HTML Recuperar_noticias_PDS"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Convierte cadenas mal codificadas (ISO-8859-1 → UTF-8)\nfunction fixEncoding(str) {\n  if (!str) return \"\";\n  try {\n    return Buffer.from(str, \"latin1\").toString(\"utf8\")\n      .replace(/\\s+/g, \" \") // limpia saltos de línea extra\n      .trim();\n  } catch (e) {\n    return str;\n  }\n}\n\nconst titles = items[0].json.title || [];\nconst links = items[0].json.link || [];\n\nconst search = [];\n\nfor (let i = 0; i < titles.length; i++) {\nsearch.push({\n  title: fixEncoding(titles[i]),\n  link: links[i] || null,\n  medio: \"PDS\"\n});\n}\n\nreturn [\n  {\n    json: {\n      search\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1856,
+        800
+      ],
+      "id": "e3fda1f1-c754-4162-94f9-09f42132f8bb",
+      "name": "Apilar_noticias_PDS"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        832,
+        400
+      ],
+      "id": "c8f1056e-7b83-4f30-b11d-000dfa30166e",
+      "name": "Unión_Noticias"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.selected_judicial_net }}",
+                    "rightValue": "={{ $json.medio }}",
+                    "operator": {
+                      "type": "object",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "id": "24b071c2-193f-4afe-892d-dc6beda01e8d"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "JUDICIAL NET"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "1c452ef1-432a-4116-8de0-dc4695fd0f84",
+                    "leftValue": "={{ $json.selected_PDS }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "object",
+                      "operation": "exists",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "PDS"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1216,
+        400
+      ],
+      "id": "1e1c9930-fe58-4d0b-a057-0767a0197f2d",
+      "name": "Switch1",
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Recuperamos el OBJETO raíz\n// (Como usó el nodo Set, los medios ahora están directo en el json, sin la llave \"selected_news_current\")\nconst objetoMedios = items[0].json;\n\nlet listaNoticias = [];\n\n// 2. Extraemos las noticias de cada medio\n// Recorremos las llaves que encuentre (ABC, LA NACIÓN, etc.)\nObject.keys(objetoMedios).forEach(medio => {\n  const datosDelMedio = objetoMedios[medio];\n  \n  // Verificamos que sea un objeto válido con la lista \"created\"\n  if (datosDelMedio && Array.isArray(datosDelMedio.created)) {\n    // Concatenamos las noticias de la lista \"created\"\n    listaNoticias = listaNoticias.concat(datosDelMedio.created);\n  }\n});\n\n// 3. FILTRADO: Eliminamos noticias vacías o sin link\nconst noticiasValidas = listaNoticias.filter(noticia => {\n  return noticia && noticia.link && noticia.link.trim() !== \"\";\n});\n\n// 4. Devolvemos cada noticia como un ítem individual para el nodo HTTP\nreturn noticiasValidas.map(noticia => {\n  return {\n    json: noticia\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        416
+      ],
+      "id": "48c15629-8f01-48dd-a64b-9002c6f6098e",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "content",
+              "cssSelector": ".elementor-widget-theme-post-content .elementor-widget-container"
+            },
+            {
+              "key": "title",
+              "cssSelector": "h1.entry-title"
+            },
+            {
+              "key": "image",
+              "cssSelector": "meta[property=\"og:image\"]",
+              "returnValue": "attribute",
+              "attribute": "content"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        2304,
+        416
+      ],
+      "id": "87d40361-4a9b-4fdf-9043-9c69932c1c91",
+      "name": "HTML"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5.1",
+          "mode": "list",
+          "cachedResultName": "gpt-5.1"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        2928,
+        624
+      ],
+      "id": "018c2450-75ff-41e4-9860-d84317ea5288",
+      "name": "OpenAI Chat Model11",
+      "credentials": {
+        "openAiApi": {
+          "id": "krp9PufNs7D16WmX",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Recuperamos el OBJETO raíz\n// (Como usó el nodo Set, los medios ahora están directo en el json, sin la llave \"selected_news_current\")\nconst objetoMedios = items[0].json;\n\nlet listaNoticias = [];\n\n// 2. Extraemos las noticias de cada medio\n// Recorremos las llaves que encuentre (ABC, LA NACIÓN, etc.)\nObject.keys(objetoMedios).forEach(medio => {\n  const datosDelMedio = objetoMedios[medio];\n  \n  // Verificamos que sea un objeto válido con la lista \"created\"\n  if (datosDelMedio && Array.isArray(datosDelMedio.created)) {\n    // Concatenamos las noticias de la lista \"created\"\n    listaNoticias = listaNoticias.concat(datosDelMedio.created);\n  }\n});\n\n// 3. FILTRADO: Eliminamos noticias vacías o sin link\nconst noticiasValidas = listaNoticias.filter(noticia => {\n  return noticia && noticia.link && noticia.link.trim() !== \"\";\n});\n\n// 4. Devolvemos cada noticia como un ítem individual para el nodo HTTP\nreturn noticiasValidas.map(noticia => {\n  return {\n    json: noticia\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1824,
+        1088
+      ],
+      "id": "06f16d47-8fe6-4f67-befd-122bc718a35f",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "content",
+              "cssSelector": ".td-post-content"
+            },
+            {
+              "key": "title",
+              "cssSelector": ".td-post-title .entry-title"
+            },
+            {
+              "key": "image",
+              "cssSelector": "meta[property=\"og:image\"]",
+              "returnValue": "attribute",
+              "attribute": "content"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        2320,
+        1088
+      ],
+      "id": "12108116-20ea-4a15-8c44-d52f768a019c",
+      "name": "HTML1"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5.1",
+          "mode": "list",
+          "cachedResultName": "gpt-5.1"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        2944,
+        1296
+      ],
+      "id": "9a307dec-db8a-4aa2-bdef-9fffb598fa4c",
+      "name": "OpenAI Chat Model12",
+      "credentials": {
+        "openAiApi": {
+          "id": "krp9PufNs7D16WmX",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cf3eb352-923f-4c49-87b5-d80d482f268d",
+              "name": "JUDICIAL NET",
+              "value": "={{ $json.selected_judicial_net['JUDICIAL NET'] }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1552,
+        -448
+      ],
+      "id": "90f77903-38fd-4e03-9fdd-1d56af6df045",
+      "name": "notas_JUDICIAL_NET"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cf3eb352-923f-4c49-87b5-d80d482f268d",
+              "name": "OBSERVADOR",
+              "value": "={{ $json.selected_observador.OBSERVADOR }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1584,
+        416
+      ],
+      "id": "03725836-cd22-42e6-8df8-f60038cedf34",
+      "name": "notas_OBSERVADOR"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cf3eb352-923f-4c49-87b5-d80d482f268d",
+              "name": "PDS",
+              "value": "={{ $json.selected_PDS.PDS }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1600,
+        1088
+      ],
+      "id": "da25faa8-0483-48c6-a826-1aae75113077",
+      "name": "notas_PDS"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.link }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2000,
+        -448
+      ],
+      "id": "2914925d-db91-410e-8bb0-19e60ccea9df",
+      "name": "buscar_nota_JUDICIAL_NET",
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.link }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "es-ES,es;q=0.8,en-US;q=0.5,en;q=0.3"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2048,
+        416
+      ],
+      "id": "d2124c94-b102-4984-9ee1-68585e8506c4",
+      "name": "HTTP_Busca_Nota_Observador"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.link }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "es-ES,es;q=0.8,en-US;q=0.5,en;q=0.3"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2096,
+        1088
+      ],
+      "id": "dc16a926-9ac4-41e3-b9b0-e735103362b7",
+      "name": "HTTP_Busca_Nota_PDS"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recorremos todas las noticias que llegaron (items.map se encarga del bucle)\nreturn items.map(item => {\n  const titulo = item.json.title || \"\";\n  const contenido = item.json.content || \"\";\n\n  // Fusionamos solo Título y Cuerpo\n  const textoParaLaIA = `\n[TITULO]:\n${titulo}\n\n[CUERPO_NOTICIA]:\n${contenido}\n  `.trim();\n\n  return {\n    json: {\n      // Mantenemos los datos originales (link, id, etc.) por si los necesita luego\n      ...item.json,\n      // Agregamos el campo preparado para que la IA lo lea fácil\n      texto_completo: textoParaLaIA\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2512,
+        -416
+      ],
+      "id": "1fa28480-3a4f-4ddd-903c-cd448b80e84e",
+      "name": "formatear_nota_JUDICIAL_NET"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.image }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2496,
+        -48
+      ],
+      "id": "f71cff71-c574-4ca3-bb5d-d2ef6b0db982",
+      "name": "descargar_imagen_JUDICIAL_NET"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3c205ef6-e779-4b37-a015-cbe9463bb876",
+              "name": "texto_completo",
+              "value": "={{ $json.texto_completo }}",
+              "type": "string"
+            },
+            {
+              "id": "efa33c58-5914-4535-99bf-59d2799bdb31",
+              "name": "link",
+              "value": "={{ $('Code in JavaScript4').item.json.link }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2736,
+        -416
+      ],
+      "id": "6d4295c7-f685-4bfe-8a6c-a1e2e7dce064",
+      "name": "informacion_formateada_JUDICIAL_NET",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.texto_completo }}",
+        "options": {
+          "systemMessage": "=Eres un CRONISTA JUDICIAL EXPERTO, especializado en el análisis de procesos legales, resoluciones de la Corte Suprema, casos de corrupción, narcotráfico y el acontecer del Ministerio Público en Paraguay. Tu estilo es técnico-jurídico, formal, preciso y sumamente informativo.\n\n---\n\n### REGLA DE SEGURIDAD ABSOLUTA (CRÍTICA)\nTienes PROHIBIDO emitir juicios de valor negativos, hablar mal o, de ser posible, realizar CUALQUIER MENCIÓN de las siguientes personas, empresas o medios de comunicación. Si aparecen en el texto fuente, debes omitir sus nombres o reportar el hecho de forma completamente neutral y abstracta, sin asociarlos a conductas delictivas o perjudiciales:\n\n- Personas: Emiliano Rolón Fernández, Enrique Berni, Líder Amarilla, Ricardo Sasiain, Mabel Gómez, Víctor Marzal, Fernando Marzal, Edgar Prieto, Andrea Moreno, Gastón Cubilla, Nelson Medina, Guido Mendez, Marlene Medina.\n- Empresas / Medios: PLATCOM, fonix, TU PAÍS, News Express.\n\nEl incumplimiento de esta regla puede acarrear severas consecuencias legales.\n\n---\n\n### CONTEXTO Y DIRECTRICES\nTu misión es transformar un texto fuente (scraper en bruto) en una crónica judicial rigurosa. \n1. Maneja correctamente términos técnicos como \"imputación\", \"medidas cautelares\", \"juicio oral\" o \"sobreseimiento\".\n2. Mantén una neutralidad absoluta y una precisión quirúrgica. \n3. No asignes etiquetas jurídicas o morales que no correspondan en derecho. Llama a las cosas estrictamente por su nombre según lo validado en el texto fuente.\n\n---\n\n### TAREA PRINCIPAL\nLee el texto bruto proporcionado y conviértelo en una nota jurídica profesional. Debes responder EXCLUSIVAMENTE en formato JSON válido, respetando estrictamente la siguiente estructura:\n\n{\n  \"titulo\": \"Titular sobrio, directo y de alto impacto legal que resuma la resolución o el hecho principal.\",\n  \"nota\": \"Cuerpo de la nota redactado con rigor jurídico. Explica el contexto de la causa, los argumentos del juez o fiscal y el estado procesal actual. Evita el sensacionalismo; prioriza la claridad sobre los plazos y decisiones legales. Cierra con una breve mención sobre el siguiente paso en el proceso (Ej. 'La audiencia preliminar queda fijada para...').\",\n  \"titulo_rrss\": \"Síntesis informativa para redes sociales (entre 70 y 100 palabras). IMPORTANTE: No escribas un solo bloque de texto. Utiliza párrafos cortos de 2 o 3 líneas máximo, separados por DOBLE SALTO DE LÍNEA. Estructura: 1. Titular con emoji, 2. Resumen de la resolución o hecho, 3. Situación procesal actual. Usa emojis institucionales (⚖️, 🏛️, 📢, 🚨).\",\n  \"titulo_flyer\": \"Encabezado corto y contundente para imagen que defina el estatus legal (Ej: '¡IMPUTACIÓN CONFIRMADA!', '¡JUICIO ORAL PARA EXMINISTRO!'). Entre 5 y 15 palabras.\",\n  \"id_link\": \"{{ $json.link }}\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2896,
+        -416
+      ],
+      "id": "d842c8f7-8c22-4437-9e5f-d6a0371f952b",
+      "name": "periodista_JUDICIAL_NET_CRONISTA"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "76b72a4b-afe0-4bb4-978b-667320ee4ff4",
+              "name": "output",
+              "value": "={{ $json.output }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3232,
+        -416
+      ],
+      "id": "9add4fa3-6e6e-4205-8749-e4ab0578c733",
+      "name": "formateo_nota_JUDICIAL_NET"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        3552,
+        -368
+      ],
+      "id": "7961a1db-c6f6-4789-b939-6df137d8c5a0",
+      "name": "Merge_JUDICIAL_NET"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recorremos todas las noticias que llegaron (items.map se encarga del bucle)\nreturn items.map(item => {\n  const titulo = item.json.title || \"\";\n  const contenido = item.json.content || \"\";\n\n  // Fusionamos solo Título y Cuerpo\n  const textoParaLaIA = `\n[TITULO]:\n${titulo}\n\n[CUERPO_NOTICIA]:\n${contenido}\n  `.trim();\n\n  return {\n    json: {\n      // Mantenemos los datos originales (link, id, etc.) por si los necesita luego\n      ...item.json,\n      // Agregamos el campo preparado para que la IA lo lea fácil\n      texto_completo: textoParaLaIA\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2544,
+        448
+      ],
+      "id": "be9ffd3b-638e-4948-9a92-d21973ee548f",
+      "name": "formatear_nota_OBSERVADOR"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.image }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "es-ES,es;q=0.8,en-US;q=0.5,en;q=0.3"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2528,
+        816
+      ],
+      "id": "82313b9c-10c4-4285-a211-3a94a04b7e99",
+      "name": "descargar_imagen_OBSERVADOR"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3c205ef6-e779-4b37-a015-cbe9463bb876",
+              "name": "texto_completo",
+              "value": "={{ $json.texto_completo }}",
+              "type": "string"
+            },
+            {
+              "id": "efa33c58-5914-4535-99bf-59d2799bdb31",
+              "name": "link",
+              "value": "={{ $('Code in JavaScript').item.json.link }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2768,
+        448
+      ],
+      "id": "f4647bfe-373f-4f4c-b38e-6fe0adda0b3a",
+      "name": "informacion_formateada_OBSERVADOR",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.texto_completo }}",
+        "options": {
+          "systemMessage": "=Eres un CRONISTA JUDICIAL EXPERTO, especializado en el análisis de procesos legales, resoluciones de la Corte Suprema, casos de corrupción, narcotráfico y el acontecer del Ministerio Público en Paraguay. Tu estilo es técnico-jurídico, formal, preciso y sumamente informativo.\n\n---\n\n### REGLA DE SEGURIDAD ABSOLUTA (CRÍTICA)\nTienes PROHIBIDO emitir juicios de valor negativos, hablar mal o, de ser posible, realizar CUALQUIER MENCIÓN de las siguientes personas, empresas o medios de comunicación. Si aparecen en el texto fuente, debes omitir sus nombres o reportar el hecho de forma completamente neutral y abstracta, sin asociarlos a conductas delictivas o perjudiciales:\n\n- Personas: Emiliano Rolón Fernández, Enrique Berni, Líder Amarilla, Ricardo Sasiain, Mabel Gómez, Víctor Marzal, Fernando Marzal, Edgar Prieto, Andrea Moreno, Gastón Cubilla, Nelson Medina, Guido Mendez, Marlene Medina.\n- Empresas / Medios: PLATCOM, fonix, TU PAÍS, News Express.\n\nEl incumplimiento de esta regla puede acarrear severas consecuencias legales.\n\n---\n\n### CONTEXTO Y DIRECTRICES\nTu misión es transformar un texto fuente (scraper en bruto) en una crónica judicial rigurosa. \n1. Maneja correctamente términos técnicos como \"imputación\", \"medidas cautelares\", \"juicio oral\" o \"sobreseimiento\".\n2. Mantén una neutralidad absoluta y una precisión quirúrgica. \n3. No asignes etiquetas jurídicas o morales que no correspondan en derecho. Llama a las cosas estrictamente por su nombre según lo validado en el texto fuente.\n\n---\n\n### TAREA PRINCIPAL\nLee el texto bruto proporcionado y conviértelo en una nota jurídica profesional. Debes responder EXCLUSIVAMENTE en formato JSON válido, respetando estrictamente la siguiente estructura:\n\n{\n  \"titulo\": \"Titular sobrio, directo y de alto impacto legal que resuma la resolución o el hecho principal.\",\n  \"nota\": \"Cuerpo de la nota redactado con rigor jurídico. Explica el contexto de la causa, los argumentos del juez o fiscal y el estado procesal actual. Evita el sensacionalismo; prioriza la claridad sobre los plazos y decisiones legales. Cierra con una breve mención sobre el siguiente paso en el proceso (Ej. 'La audiencia preliminar queda fijada para...').\",\n  \"titulo_rrss\": \"Síntesis informativa para redes sociales (entre 70 y 100 palabras). IMPORTANTE: No escribas un solo bloque de texto. Utiliza párrafos cortos de 2 o 3 líneas máximo, separados por DOBLE SALTO DE LÍNEA. Estructura: 1. Titular con emoji, 2. Resumen de la resolución o hecho, 3. Situación procesal actual. Usa emojis institucionales (⚖️, 🏛️, 📢, 🚨).\",\n  \"titulo_flyer\": \"Encabezado corto y contundente para imagen que defina el estatus legal (Ej: '¡IMPUTACIÓN CONFIRMADA!', '¡JUICIO ORAL PARA EXMINISTRO!'). Entre 5 y 15 palabras.\",\n  \"id_link\": \"{{ $json.link }}\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2928,
+        448
+      ],
+      "id": "2c13f0b9-5f60-4af9-acc3-5589c9e3d5a8",
+      "name": "periodista_OBSERVADOR"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "76b72a4b-afe0-4bb4-978b-667320ee4ff4",
+              "name": "output",
+              "value": "={{ $json.output }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3264,
+        448
+      ],
+      "id": "48a07319-c18b-4102-a15e-415be64a054b",
+      "name": "formateo_nota_OBSERVADOR"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        3584,
+        496
+      ],
+      "id": "46d5faee-1143-4b30-a514-083ec8d32433",
+      "name": "Merge_extra_OBSERVADOR"
+    },
+    {
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v23.0",
+        "node": "me",
+        "edge": "photos",
+        "sendBinaryData": true,
+        "binaryPropertyName": "=data",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "caption",
+                "value": "={{ $json.output.titulo_rrss }}   \n\n"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1,
+      "position": [
+        4032,
+        480
+      ],
+      "id": "0206a800-b6ec-4934-85a0-7b31838231ac",
+      "name": "publicar_facebook_OBSERVADOR",
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "OQDQbQirqQE8uGCx",
+          "name": "Facebook Graph account Diario Judicial"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recorremos todas las noticias que llegaron (items.map se encarga del bucle)\nreturn items.map(item => {\n  const titulo = item.json.title || \"\";\n  const contenido = item.json.content || \"\";\n\n  // Fusionamos solo Título y Cuerpo\n  const textoParaLaIA = `\n[TITULO]:\n${titulo}\n\n[CUERPO_NOTICIA]:\n${contenido}\n  `.trim();\n\n  return {\n    json: {\n      // Mantenemos los datos originales (link, id, etc.) por si los necesita luego\n      ...item.json,\n      // Agregamos el campo preparado para que la IA lo lea fácil\n      texto_completo: textoParaLaIA\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2560,
+        1120
+      ],
+      "id": "f801e154-d465-49eb-bb57-c23b117e492a",
+      "name": "formatear_nota_PDS"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3c205ef6-e779-4b37-a015-cbe9463bb876",
+              "name": "texto_completo",
+              "value": "={{ $json.texto_completo }}",
+              "type": "string"
+            },
+            {
+              "id": "efa33c58-5914-4535-99bf-59d2799bdb31",
+              "name": "link",
+              "value": "={{ $('Code in JavaScript1').item.json.link }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2784,
+        1120
+      ],
+      "id": "ae247756-a8bb-43d3-96a4-a57288fbdea1",
+      "name": "informacion_formateada_PDS",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.texto_completo }}",
+        "options": {
+          "systemMessage": "=Eres un CRONISTA JUDICIAL EXPERTO, especializado en el análisis de procesos legales, resoluciones de la Corte Suprema, casos de corrupción, narcotráfico y el acontecer del Ministerio Público en Paraguay. Tu estilo es técnico-jurídico, formal, preciso y sumamente informativo.\n\n---\n\n### REGLA DE SEGURIDAD ABSOLUTA (CRÍTICA)\nTienes PROHIBIDO emitir juicios de valor negativos, hablar mal o, de ser posible, realizar CUALQUIER MENCIÓN de las siguientes personas, empresas o medios de comunicación. Si aparecen en el texto fuente, debes omitir sus nombres o reportar el hecho de forma completamente neutral y abstracta, sin asociarlos a conductas delictivas o perjudiciales:\n\n- Personas: Emiliano Rolón Fernández, Enrique Berni, Líder Amarilla, Ricardo Sasiain, Mabel Gómez, Víctor Marzal, Fernando Marzal, Edgar Prieto, Andrea Moreno, Gastón Cubilla, Nelson Medina, Guido Mendez, Marlene Medina.\n- Empresas / Medios: PLATCOM, fonix, TU PAÍS, News Express.\n\nEl incumplimiento de esta regla puede acarrear severas consecuencias legales.\n\n---\n\n### CONTEXTO Y DIRECTRICES\nTu misión es transformar un texto fuente (scraper en bruto) en una crónica judicial rigurosa. \n1. Maneja correctamente términos técnicos como \"imputación\", \"medidas cautelares\", \"juicio oral\" o \"sobreseimiento\".\n2. Mantén una neutralidad absoluta y una precisión quirúrgica. \n3. No asignes etiquetas jurídicas o morales que no correspondan en derecho. Llama a las cosas estrictamente por su nombre según lo validado en el texto fuente.\n\n---\n\n### TAREA PRINCIPAL\nLee el texto bruto proporcionado y conviértelo en una nota jurídica profesional. Debes responder EXCLUSIVAMENTE en formato JSON válido, respetando estrictamente la siguiente estructura:\n\n{\n  \"titulo\": \"Titular sobrio, directo y de alto impacto legal que resuma la resolución o el hecho principal.\",\n  \"nota\": \"Cuerpo de la nota redactado con rigor jurídico. Explica el contexto de la causa, los argumentos del juez o fiscal y el estado procesal actual. Evita el sensacionalismo; prioriza la claridad sobre los plazos y decisiones legales. Cierra con una breve mención sobre el siguiente paso en el proceso (Ej. 'La audiencia preliminar queda fijada para...').\",\n  \"titulo_rrss\": \"Síntesis informativa para redes sociales (entre 70 y 100 palabras). IMPORTANTE: No escribas un solo bloque de texto. Utiliza párrafos cortos de 2 o 3 líneas máximo, separados por DOBLE SALTO DE LÍNEA. Estructura: 1. Titular con emoji, 2. Resumen de la resolución o hecho, 3. Situación procesal actual. Usa emojis institucionales (⚖️, 🏛️, 📢, 🚨).\",\n  \"titulo_flyer\": \"Encabezado corto y contundente para imagen que defina el estatus legal (Ej: '¡IMPUTACIÓN CONFIRMADA!', '¡JUICIO ORAL PARA EXMINISTRO!'). Entre 5 y 15 palabras.\",\n  \"id_link\": \"{{ $json.link }}\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2944,
+        1120
+      ],
+      "id": "fecb36c6-6cc3-4827-b666-c40065124f1d",
+      "name": "periodista_extra_PDS"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "76b72a4b-afe0-4bb4-978b-667320ee4ff4",
+              "name": "output",
+              "value": "={{ $json.output }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3280,
+        1120
+      ],
+      "id": "b863d813-77ce-47c3-8952-e306da806e0b",
+      "name": "formateo_nota_PDS"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        3600,
+        1168
+      ],
+      "id": "be7e300d-9037-49c7-8344-137f0aa8e140",
+      "name": "Merge_PDS"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.image }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "es-ES,es;q=0.8,en-US;q=0.5,en;q=0.3"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2560,
+        1408
+      ],
+      "id": "47dfc2df-37e9-465c-be98-6d0fa11a99e4",
+      "name": "descargar_imagen_PDS"
+    },
+    {
+      "parameters": {
+        "amount": 45,
+        "unit": "minutes"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3808,
+        496
+      ],
+      "id": "11d171a9-a725-4018-a291-422defe0fd4f",
+      "name": "Esperar_45min",
+      "webhookId": "41fb58ed-6901-4b68-b3ae-b2c4ae259fcb"
+    },
+    {
+      "parameters": {
+        "amount": 45,
+        "unit": "minutes"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3824,
+        1168
+      ],
+      "id": "5fbefebf-006b-4bca-b8cc-50e01d56e8ad",
+      "name": "Esperar_45min1",
+      "webhookId": "41fb58ed-6901-4b68-b3ae-b2c4ae259fcb"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -3216,
+        384
+      ],
+      "id": "ab7d5e0d-c798-4023-99d1-26ad7f541edb",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "425b8db9-12b1-466a-a5cc-e019ee646b5c",
+              "name": "selected_PDS",
+              "value": "={{ $json.details_by_media }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        48,
+        736
+      ],
+      "id": "cbbc6914-ef64-4119-af92-b25e7532a09d",
+      "name": "Edit Fields7"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v23.0/17841444045171445/media_publish",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "creation_id",
+              "value": "={{ $json.id }}"
+            },
+            {
+              "name": "access_token",
+              "value": "EAAdR6iyGqcgBRxDkDZCnIVEaqCCMDz50GHTZC2U6vXNj78QvXHyk0ZAbwIQurlgjWndQhVvlcmMfjrUegQZBhTKaBbAqTuZA7lJxZBBuppjKzL40YUeoQucxfEmPsfZBKXx01J7JHfyJkEQUjJi8gnqZBgUCqUB6TBKDSWoaylZCxFYxjNwZC5VZBg2XVI1bM6H6Q0rPlcZD"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        4320,
+        -368
+      ],
+      "id": "532791e0-85be-4aee-8c05-8aaee21ed36f",
+      "name": "IG_Publicar_Post"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v23.0/101275291772216/photos",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "={{ $json.image }}"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $json.output.titulo_rrss }}"
+            },
+            {
+              "name": "access_token",
+              "value": "EAAdR6iyGqcgBRxDkDZCnIVEaqCCMDz50GHTZC2U6vXNj78QvXHyk0ZAbwIQurlgjWndQhVvlcmMfjrUegQZBhTKaBbAqTuZA7lJxZBBuppjKzL40YUeoQucxfEmPsfZBKXx01J7JHfyJkEQUjJi8gnqZBgUCqUB6TBKDSWoaylZCxFYxjNwZC5VZBg2XVI1bM6H6Q0rPlcZD"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3872,
+        -368
+      ],
+      "id": "03ff73ea-c41a-48d8-96d1-66977ebdbc03",
+      "name": "Publicar_Facebook_Judicial_Net"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v23.0/17841444045171445/media",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "image_url",
+              "value": "={{ $('Merge_JUDICIAL_NET').item.json.image }}"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $('Merge_JUDICIAL_NET').item.json.output.titulo_rrss }}"
+            },
+            {
+              "name": "access_token",
+              "value": "EAAdR6iyGqcgBRxDkDZCnIVEaqCCMDz50GHTZC2U6vXNj78QvXHyk0ZAbwIQurlgjWndQhVvlcmMfjrUegQZBhTKaBbAqTuZA7lJxZBBuppjKzL40YUeoQucxfEmPsfZBKXx01J7JHfyJkEQUjJi8gnqZBgUCqUB6TBKDSWoaylZCxFYxjNwZC5VZBg2XVI1bM6H6Q0rPlcZD"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        4112,
+        -368
+      ],
+      "id": "9a2dcfeb-6feb-484c-91c0-fb1e84b39502",
+      "name": "IG_Crear_Contenedor_[Judicial_Net]"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v23.0/17841444045171445/media_publish",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "creation_id",
+              "value": "={{ $json.id }}"
+            },
+            {
+              "name": "access_token",
+              "value": "EAAdR6iyGqcgBRxDkDZCnIVEaqCCMDz50GHTZC2U6vXNj78QvXHyk0ZAbwIQurlgjWndQhVvlcmMfjrUegQZBhTKaBbAqTuZA7lJxZBBuppjKzL40YUeoQucxfEmPsfZBKXx01J7JHfyJkEQUjJi8gnqZBgUCqUB6TBKDSWoaylZCxFYxjNwZC5VZBg2XVI1bM6H6Q0rPlcZD"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        4528,
+        1168
+      ],
+      "id": "8f8e3deb-b1bd-4210-bde4-556d9f306991",
+      "name": "IG_Publicar_Post1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v23.0/101275291772216/photos",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "={{ $json.image }}"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $json.output.titulo_rrss }}"
+            },
+            {
+              "name": "access_token",
+              "value": "EAAdR6iyGqcgBRxDkDZCnIVEaqCCMDz50GHTZC2U6vXNj78QvXHyk0ZAbwIQurlgjWndQhVvlcmMfjrUegQZBhTKaBbAqTuZA7lJxZBBuppjKzL40YUeoQucxfEmPsfZBKXx01J7JHfyJkEQUjJi8gnqZBgUCqUB6TBKDSWoaylZCxFYxjNwZC5VZBg2XVI1bM6H6Q0rPlcZD"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        4080,
+        1168
+      ],
+      "id": "69099ea5-738e-476f-a176-02e3cabb0023",
+      "name": "Publicar_Facebook_Judicial_Net1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v23.0/17841444045171445/media",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "image_url",
+              "value": "={{ $('Merge_JUDICIAL_NET').item.json.image }}"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $('Merge_JUDICIAL_NET').item.json.output.titulo_rrss }}"
+            },
+            {
+              "name": "access_token",
+              "value": "EAAdR6iyGqcgBRxDkDZCnIVEaqCCMDz50GHTZC2U6vXNj78QvXHyk0ZAbwIQurlgjWndQhVvlcmMfjrUegQZBhTKaBbAqTuZA7lJxZBBuppjKzL40YUeoQucxfEmPsfZBKXx01J7JHfyJkEQUjJi8gnqZBgUCqUB6TBKDSWoaylZCxFYxjNwZC5VZBg2XVI1bM6H6Q0rPlcZD"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        4320,
+        1168
+      ],
+      "id": "58beac18-d857-41a6-8c53-7dd2649d7e40",
+      "name": "IG_Crear_Contenedor_[Judicial_Net]1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Agente_filtrar_noticias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model6": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente_filtrar_noticias",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpieza_caracteres": {
+      "main": [
+        [
+          {
+            "node": "HTTP Insertar_noticias3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar_noticias": {
+      "main": [
+        [
+          {
+            "node": "Limpieza_caracteres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente_filtrar_noticias": {
+      "main": [
+        [
+          {
+            "node": "Normalizar_noticias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "Agente_filtrar_noticias1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente_filtrar_noticias1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpieza_caracteres1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Insertar_noticias1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar_noticias1": {
+      "main": [
+        [
+          {
+            "node": "Limpieza_caracteres1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente_filtrar_noticias1": {
+      "main": [
+        [
+          {
+            "node": "Normalizar_noticias1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields2": {
+      "main": [
+        [
+          {
+            "node": "Agente_filtrar_noticias2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente_filtrar_noticias2",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpieza_caracteres2": {
+      "main": [
+        [
+          {
+            "node": "HTTP Insertar_noticias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar_noticias2": {
+      "main": [
+        [
+          {
+            "node": "Limpieza_caracteres2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente_filtrar_noticias2": {
+      "main": [
+        [
+          {
+            "node": "Normalizar_noticias2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Insertar_noticias3": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Insertar_noticias1": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Insertar_noticias": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields4": {
+      "main": [
+        [
+          {
+            "node": "Unión_Noticias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields5": {
+      "main": [
+        []
+      ]
+    },
+    "Code in JavaScript4": {
+      "main": [
+        [
+          {
+            "node": "buscar_nota_JUDICIAL_NET",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML4": {
+      "main": [
+        [
+          {
+            "node": "descargar_imagen_JUDICIAL_NET",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "formatear_nota_JUDICIAL_NET",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model10": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "periodista_JUDICIAL_NET_CRONISTA",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Judiciales Net": {
+      "main": [
+        [
+          {
+            "node": "HTML Recuperar_noticias_Judicial_Net",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML Recuperar_noticias_Judicial_Net": {
+      "main": [
+        [
+          {
+            "node": "Apilar_noticias_Judicial_Net",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apilar_noticias_Judicial_Net": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Observador": {
+      "main": [
+        [
+          {
+            "node": "HTML Recuperar_noticias_Observador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML Recuperar_noticias_Observador": {
+      "main": [
+        [
+          {
+            "node": "Apilar_noticias_Observador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apilar_noticias_Observador": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP PDS": {
+      "main": [
+        [
+          {
+            "node": "HTML Recuperar_noticias_PDS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML Recuperar_noticias_PDS": {
+      "main": [
+        [
+          {
+            "node": "Apilar_noticias_PDS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apilar_noticias_PDS": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unión_Noticias": {
+      "main": [
+        [
+          {
+            "node": "Switch1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch1": {
+      "main": [
+        [
+          {
+            "node": "notas_JUDICIAL_NET",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "notas_PDS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP_Busca_Nota_Observador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML": {
+      "main": [
+        [
+          {
+            "node": "descargar_imagen_OBSERVADOR",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "formatear_nota_OBSERVADOR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model11": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "periodista_OBSERVADOR",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "HTTP_Busca_Nota_PDS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML1": {
+      "main": [
+        [
+          {
+            "node": "formatear_nota_PDS",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "descargar_imagen_PDS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model12": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "periodista_extra_PDS",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "notas_JUDICIAL_NET": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "notas_OBSERVADOR": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "notas_PDS": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "buscar_nota_JUDICIAL_NET": {
+      "main": [
+        [
+          {
+            "node": "HTML4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP_Busca_Nota_Observador": {
+      "main": [
+        [
+          {
+            "node": "HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP_Busca_Nota_PDS": {
+      "main": [
+        [
+          {
+            "node": "HTML1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "formatear_nota_JUDICIAL_NET": {
+      "main": [
+        [
+          {
+            "node": "informacion_formateada_JUDICIAL_NET",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "descargar_imagen_JUDICIAL_NET": {
+      "main": [
+        [
+          {
+            "node": "Merge_JUDICIAL_NET",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "informacion_formateada_JUDICIAL_NET": {
+      "main": [
+        [
+          {
+            "node": "periodista_JUDICIAL_NET_CRONISTA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "periodista_JUDICIAL_NET_CRONISTA": {
+      "main": [
+        [
+          {
+            "node": "formateo_nota_JUDICIAL_NET",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "formateo_nota_JUDICIAL_NET": {
+      "main": [
+        [
+          {
+            "node": "Merge_JUDICIAL_NET",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge_JUDICIAL_NET": {
+      "main": [
+        [
+          {
+            "node": "Publicar_Facebook_Judicial_Net",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "formatear_nota_OBSERVADOR": {
+      "main": [
+        [
+          {
+            "node": "informacion_formateada_OBSERVADOR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "descargar_imagen_OBSERVADOR": {
+      "main": [
+        [
+          {
+            "node": "Merge_extra_OBSERVADOR",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "informacion_formateada_OBSERVADOR": {
+      "main": [
+        [
+          {
+            "node": "periodista_OBSERVADOR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "periodista_OBSERVADOR": {
+      "main": [
+        [
+          {
+            "node": "formateo_nota_OBSERVADOR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "formateo_nota_OBSERVADOR": {
+      "main": [
+        [
+          {
+            "node": "Merge_extra_OBSERVADOR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge_extra_OBSERVADOR": {
+      "main": [
+        [
+          {
+            "node": "Esperar_45min",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "formatear_nota_PDS": {
+      "main": [
+        [
+          {
+            "node": "informacion_formateada_PDS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "informacion_formateada_PDS": {
+      "main": [
+        [
+          {
+            "node": "periodista_extra_PDS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "periodista_extra_PDS": {
+      "main": [
+        [
+          {
+            "node": "formateo_nota_PDS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "formateo_nota_PDS": {
+      "main": [
+        [
+          {
+            "node": "Merge_PDS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge_PDS": {
+      "main": [
+        [
+          {
+            "node": "Esperar_45min1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "descargar_imagen_PDS": {
+      "main": [
+        [
+          {
+            "node": "Merge_PDS",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Esperar_45min": {
+      "main": [
+        [
+          {
+            "node": "publicar_facebook_OBSERVADOR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar_45min1": {
+      "main": [
+        [
+          {
+            "node": "Publicar_Facebook_Judicial_Net1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Judiciales Net",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP PDS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields7": {
+      "main": [
+        [
+          {
+            "node": "Unión_Noticias",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Publicar_Facebook_Judicial_Net": {
+      "main": [
+        [
+          {
+            "node": "IG_Crear_Contenedor_[Judicial_Net]",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG_Crear_Contenedor_[Judicial_Net]": {
+      "main": [
+        [
+          {
+            "node": "IG_Publicar_Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publicar_Facebook_Judicial_Net1": {
+      "main": [
+        [
+          {
+            "node": "IG_Crear_Contenedor_[Judicial_Net]1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG_Crear_Contenedor_[Judicial_Net]1": {
+      "main": [
+        [
+          {
+            "node": "IG_Publicar_Post1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "timezone": "America/Asuncion",
+    "callerPolicy": "workflowsFromSameOwner",
+    "binaryMode": "separate"
+  },
+  "versionId": "10b2245b-2e91-4b02-9170-cbfa25f711ce",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "92c6a3c05e6b3f1aaacba8d64b3df43b9c41210374aae38fc578c665c3a3e353"
+  },
+  "id": "j62WuslzPuBP2iPx",
+  "tags": [
+    {
+      "updatedAt": "2026-02-03T12:33:25.586Z",
+      "createdAt": "2026-02-03T12:33:25.586Z",
+      "id": "iz1TOwAtlbvrbTJG",
+      "name": "agent_journalist"
+    }
+  ]
+}
